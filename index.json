@@ -232,10 +232,10 @@
     },
     "dev.custom.tsundereify-better": {
       "name": "Tsundereify",
-      "description": "Expressive, context-aware tsundere message transformer with anti-repeat memory and instant chat toggle.",
+      "description": "Expressive, context-aware tsundere message transformer with native slash commands.",
       "author": "Custom",
       "channels": {
-        "latest": "3.1.1"
+        "latest": "3.1.2"
       },
       "versions": {
         "2.1.0": {
@@ -287,6 +287,22 @@
             },
             "discord": {
               "version": "*"
+            }
+          }
+        },
+        "3.1.2": {
+          "url": "https://denji107520-ship-it.github.io/Tsundereify/pool/dev.custom.tsundereify-better@3.1.2.zip",
+          "sha256": "7659ca9e9f2b70b8f9cefe1aeab9d02137c66f647a9ae9e875730455aed292b3",
+          "size": 4222,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            },
+            "dev.cocobo1.command-lib": {
+              "version": ">=2 <3"
             }
           }
         }

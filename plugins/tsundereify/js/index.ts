@@ -1,3 +1,110 @@
+import { instead } from '@valenced/patcher'
+import { getModules } from '@valenced/modules/finders'
+import { withProps } from '@valenced/modules/finders/filters'
+import {
+  onAnyFluxEventDispatched,
+  Stores,
+} from '@valenced/discord/flux'
+import { Design } from '@valenced/discord/design'
+import React from 'react'
+
+type Mood =
+  | 'greeting'
+  | 'affection'
+  | 'praised'
+  | 'gratitude'
+  | 'apology'
+  | 'support'
+  | 'teased'
+  | 'irritated'
+  | 'question'
+  | 'ordinary'
+
+type Settings = {
+  apiKey: string
+  model: string
+}
+
+type Memory = {
+  mood: Mood
+  text: string
+  at: number
+}
+
+class TokenIntegrityError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TokenIntegrityError'
+  }
+}
+
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+const MEMORY_TIME = 5 * 60 * 1000
+const MAX_HISTORY = 10
+const SUB_COMMAND = 1
+
+let enabled = true
+let selfId = ''
+
+const memories = new Map<string, Memory>()
+const recentReplies: string[] = []
+const recentFallbacks: string[] = []
+
+const PROTECTED =
+  /```[\s\S]*?```|`[^`\n]*`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<]+|<a?:[A-Za-z0-9_]+:\d+>|<@!?\d+>|<@&\d+>|<#\d+>/g
+
+const FALLBACK: Record<Mood, string[]> = {
+  greeting: [
+    'Oh, look who decided to show up. Not that I wasn’t expecting you or anything.',
+    'H-Hey! I was just doing my own thing. What do you want?',
+    'Well, hello there. Took you long enough.',
+  ],
+  affection: [
+    'Y-You can’t just say things like that out of nowhere… You’re making me blush.',
+    'Honestly, you’re pretty important to me too. D-Don’t make me repeat that.',
+    'I care about you, alright? It’s not something I say to just anyone.',
+  ],
+  praised: [
+    'W-Well, obviously I did a good job! But… thanks.',
+    'You really think so? Hmph. Maybe you have decent taste after all.',
+    'S-Stop making me smile like an idiot. I’m trying to act cool here.',
+  ],
+  gratitude: [
+    'I-It was nothing! Don’t go making a big deal out of it.',
+    'You’re welcome. Just… don’t think I did it for the praise.',
+    'Hmph, finally some appreciation. You’re welcome!',
+  ],
+  apology: [
+    '…It’s alright. Just try not to do that again, okay?',
+    'I’m not holding it against you. We all mess up sometimes.',
+    'Fine, I forgive you. But you’d better mean it.',
+  ],
+  support: [
+    'Hey… don’t be so hard on yourself, alright? You’re doing better than you think.',
+    'You don’t have to handle everything alone. I’m here, okay?',
+    'I wish you’d give yourself a little more credit. You deserve it.',
+  ],
+  teased: [
+    'E-Excuse me?! You’re one to talk!',
+    'Hmph! Keep laughing. I’ll remember this.',
+    'You’re seriously impossible… Not that it isn’t entertaining.',
+  ],
+  irritated: [
+    'Okay, hold on. Let’s not make this worse than it needs to be.',
+    'I’m trying to be patient here, so please hear me out.',
+    'You’re getting on my nerves, but I still want to sort this out.',
+  ],
+  question: [
+    'H-Huh? You want my opinion? Well, since you asked…',
+    'That’s actually a good question. Don’t look so surprised.',
+    'Let me think about that for a second, alright?',
+  ],
+  ordinary: [
+    'Well, that’s certainly something. Not that I’m particularly interested…',
+    'I see. You really do keep things interesting, don’t you?',
+    'Hmph. I suppose that makes sense.',
+  ],
+}
 const FALLBACK_ENDINGS: Partial<Record<Mood, string[]>> = {
   greeting: [
     '…So, what are you up to?',

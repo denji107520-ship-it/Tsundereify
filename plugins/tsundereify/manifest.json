@@ -4,7 +4,7 @@
   "name": "Tsundereify",
   "description": "Expressive, context-aware tsundere message transformer with native slash commands.",
   "author": "Custom",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "dependencies": {
     "valenced.api": {
       "version": ">=1 <2"

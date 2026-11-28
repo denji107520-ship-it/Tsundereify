@@ -233,7 +233,7 @@ async function rewriteWithGemini(
   const apiKey = settings.apiKey?.trim()
 
   if (!apiKey) {
-    throw new Error('Gemini API key has not been configured.')
+    throw new Error('Gemini API key is missing from plugin storage.')
   }
 
   const { protectedText, tokens } = protectTokens(text)
@@ -284,31 +284,43 @@ ${protectedText}
 
   const model = settings.model?.trim() || DEFAULT_MODEL
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.85,
-          topP: 0.95,
-          maxOutputTokens: 700,
+  let response: Response
+
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
-      }),
-    }
-  )
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: prompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.85,
+            topP: 0.95,
+            maxOutputTokens: 700,
+          },
+        }),
+      }
+    )
+  } catch (error) {
+    const detail = error instanceof Error
+      ? `${error.name}: ${error.message}`
+      : String(error)
+
+    throw new Error(`Gemini network request failed: ${detail}`)
+  }
 
   if (!response.ok) {
-    throw new Error(`Gemini request failed: ${response.status}`)
+    throw new Error(
+      `Gemini HTTP ${response.status} ${response.statusText || ''}`.trim()
+    )
   }
 
   const data = await response.json()
@@ -319,7 +331,12 @@ ${protectedText}
     .trim()
 
   if (!generated) {
-    throw new Error('Gemini returned an empty response.')
+    const reason = data?.promptFeedback?.blockReason
+    throw new Error(
+      reason
+        ? `Gemini returned no text. Block reason: ${reason}`
+        : 'Gemini returned an empty response.'
+    )
   }
 
   const restored = restoreTokens(generated, tokens)
@@ -606,6 +623,10 @@ export default plugin<{ jsonStorage: Settings }>({
                 try {
                   settings = jsonStorage.get()
 
+                  logger?.log(
+                    `Tsundereify: attempting Gemini rewrite (key present: ${Boolean(settings?.apiKey?.trim())}; model: ${settings?.model?.trim() || DEFAULT_MODEL}).`
+                  )
+
                   let transformed: string
 
                   try {
@@ -614,10 +635,17 @@ export default plugin<{ jsonStorage: Settings }>({
                       message.channelId,
                       settings
                     )
+
+                    logger?.log(
+                      'Tsundereify: Gemini rewrite succeeded.'
+                    )
                   } catch (error) {
+                    const detail = error instanceof Error
+                      ? `${error.name}: ${error.message}`
+                      : String(error)
+
                     logger?.warn(
-                      'Gemini rewrite unavailable; using fallback.',
-                      error
+                      `Tsundereify: Gemini rewrite failed; using fallback. ${detail}`
                     )
 
                     transformed = fallbackRewrite(
@@ -669,7 +697,10 @@ export default plugin<{ jsonStorage: Settings }>({
           placeholder: 'Paste your Gemini API key',
           secureTextEntry: true,
           onChangeText: (value: string) => {
-            api.jsonStorage.set({ apiKey: value })
+            api.jsonStorage.set({
+              ...api.jsonStorage.get(),
+              apiKey: value,
+            })
           },
         }
       ),
@@ -680,7 +711,10 @@ export default plugin<{ jsonStorage: Settings }>({
           value: settings?.model ?? DEFAULT_MODEL,
           placeholder: DEFAULT_MODEL,
           onChangeText: (value: string) => {
-            api.jsonStorage.set({ model: value })
+            api.jsonStorage.set({
+              ...api.jsonStorage.get(),
+              model: value,
+            })
           },
         }
       )

@@ -4,7 +4,7 @@
   "name": "Tsundereify",
   "description": "Expressive, context-aware tsundere message transformer with anti-repeat memory and instant chat toggle.",
   "author": "Custom",
-"version": "3.0.0",
+"version": "3.1.0",
   "dependencies": {
     "valenced.api": {
       "version": ">=1 <2"

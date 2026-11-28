@@ -1,3 +1,4 @@
+
 import { instead } from '@valenced/patcher'
 import { getModules } from '@valenced/modules/finders'
 import { withProps } from '@valenced/modules/finders/filters'
@@ -30,6 +31,8 @@ type Memory = {
 const DEFAULT_MODEL = 'gemini-2.5-flash'
 const MEMORY_TIME = 5 * 60 * 1000
 const MAX_HISTORY = 8
+
+const SUB_COMMAND = 1
 
 let enabled = true
 let selfId = ''
@@ -406,6 +409,58 @@ function shouldSkip(text: string): boolean {
   )
 }
 
+function createTsunCommand(logger: any) {
+  return {
+    name: 'tsun',
+    displayName: 'tsun',
+    description: 'Control Tsundereify',
+    displayDescription: 'Control Tsundereify',
+    applicationId: '-1',
+    inputType: 1,
+    type: 1,
+    shouldHide: () => false,
+
+    options: [
+      {
+        name: 'toggle',
+        description: 'Turn Tsundereify on or off',
+        displayName: 'toggle',
+        displayDescription: 'Turn Tsundereify on or off',
+        type: SUB_COMMAND,
+        required: false,
+      },
+      {
+        name: 'status',
+        description: 'Check whether Tsundereify is enabled',
+        displayName: 'status',
+        displayDescription: 'Check whether Tsundereify is enabled',
+        type: SUB_COMMAND,
+        required: false,
+      },
+    ],
+
+    execute: (args: any[]) => {
+      const selected = args?.[0]?.name ?? 'toggle'
+
+      if (selected === 'status') {
+        return {
+          content: `Tsundereify is currently ${enabled ? 'enabled 💗' : 'disabled'}.`,
+        }
+      }
+
+      enabled = !enabled
+
+      logger?.log(
+        'Tsundereify ' + (enabled ? 'enabled' : 'disabled')
+      )
+
+      return {
+        content: `Tsundereify has been ${enabled ? 'enabled 💗' : 'disabled'}.`,
+      }
+    },
+  }
+}
+
 export default plugin<{ jsonStorage: Settings }>({
   jsonStorage: {
     load: true,
@@ -416,8 +471,25 @@ export default plugin<{ jsonStorage: Settings }>({
     file: 'storage.json',
   },
 
-  start({ cleanup, logger, jsonStorage }) {
+  start(api: any) {
+    const { cleanup, logger, jsonStorage } = api
     let settings = jsonStorage.get()
+
+    const registerCommand =
+      api.commands?.commands?.registerCommand
+
+    if (typeof registerCommand === 'function') {
+      const unregister = registerCommand(
+        createTsunCommand(logger)
+      )
+
+      cleanup(unregister)
+      logger?.log('Tsundereify slash command registered')
+    } else {
+      logger?.warn(
+        'Coco Command Lib API was not found. Check that Coco’s Command Lib is enabled.'
+      )
+    }
 
     try {
       selfId = String(
@@ -460,24 +532,6 @@ export default plugin<{ jsonStorage: Settings }>({
 
                 if (!message) {
                   return original.apply(self, args)
-                }
-
-                const command = message.content
-                  .trim()
-                  .toLowerCase()
-
-                if (
-                  command === '!tsun' ||
-                  command === '!tsundere'
-                ) {
-                  enabled = !enabled
-
-                  logger?.log(
-                    'Tsundereify ' +
-                    (enabled ? 'enabled' : 'disabled')
-                  )
-
-                  return undefined
                 }
 
                 if (!enabled || shouldSkip(message.content)) {
@@ -538,7 +592,7 @@ export default plugin<{ jsonStorage: Settings }>({
     )
   },
 
-    SettingsComponent({ api }) {
+  SettingsComponent({ api }) {
     const settings = api.jsonStorage.use()
 
     return React.createElement(

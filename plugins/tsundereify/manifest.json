@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "dev.custom.tsundereify-better",
+  "name": "Tsundereify",
+  "description": "Expressive, context-aware tsundere message transformer with anti-repeat memory and instant chat toggle.",
+  "author": "Custom",
+  "version": "2.1.0",
+  "dependencies": {
+    "valenced.api": {
+      "version": ">=1 <2"
+    },
+    "discord": {
+      "version": "*"
+    }
+  },
+  "dist": {
+    "script": "index.js"
+  }
+}

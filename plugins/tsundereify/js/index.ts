@@ -1,4 +1,3 @@
-
 import { instead } from '@valenced/patcher'
 import { getModules } from '@valenced/modules/finders'
 import { withProps } from '@valenced/modules/finders/filters'
@@ -6,6 +5,8 @@ import {
   onAnyFluxEventDispatched,
   Stores,
 } from '@valenced/discord/flux'
+import { Design } from '@valenced/discord/design'
+import React from 'react'
 
 type Mood =
   | 'teased'
@@ -15,177 +16,104 @@ type Mood =
   | 'irritated'
   | 'ordinary'
 
+interface Settings {
+  apiKey: string
+  model: string
+}
+
 type Memory = {
   mood: Mood
   text: string
   at: number
-  authorId: string
 }
+
+const DEFAULT_MODEL = 'gemini-2.5-flash'
+const MEMORY_TIME = 5 * 60 * 1000
+const MAX_HISTORY = 8
 
 let enabled = true
 let selfId = ''
 
 const memories = new Map<string, Memory>()
-const phraseHistory: string[] = []
-
-const MEMORY_TIME = 5 * 60 * 1000
-const MAX_HISTORY = 35
+const recentReplies: string[] = []
 
 const PROTECTED =
   /```[\s\S]*?```|`[^`\n]*`|\[[^\]]+\]\(https?:\/\/[^)]+\)|https?:\/\/[^\s<]+|<a?:[A-Za-z0-9_]+:\d+>|<@!?\d+>|<@&\d+>|<#\d+>/g
 
-const PERSONALITY: Record<Mood, string[]> = {
+const FALLBACK: Record<Mood, string[]> = {
   teased: [
-    'Oh, you think you’re hilarious, don’t you?',
-    'You really have a talent for getting on my nerves.',
-    'Keep that attitude up. See if I care.',
-    'You’re lucky I find arguing with you entertaining.',
-    'I was perfectly peaceful before you showed up.',
-    'You always have something to say, huh?',
-    'Honestly, you’re impossible.',
-    'I’m not giving you the satisfaction of a reaction.',
-    'You enjoy pushing your luck a little too much.',
-    'There you go again, trying to get under my skin.'
+    'You really are impossible, you know that?',
+    'Honestly, you never make things easy for me.',
+    'Don’t get too pleased with yourself.',
+    'You really enjoy testing my patience, huh?',
   ],
-
   praised: [
-    'W-well, I suppose you have good taste.',
-    'You could at least warn me before saying things like that.',
-    'I wasn’t expecting you to say something so nice.',
-    '...That was actually rather sweet.',
-    'You’re making it difficult to act unimpressed.',
-    'I heard you. I’m just choosing not to react.',
-    'Don’t look so happy with yourself. I’m only a little flattered.',
-    'You really mean that? ...I mean, obviously you do.',
-    'I’m not blushing. Stop looking.',
-    'That compliment is going to stay in my head all day, isn’t it?'
+    'W-well, I suppose that was rather nice of you.',
+    'You can’t just say things like that out of nowhere.',
+    'I wasn’t expecting such a sweet comment.',
+    'Not that I’m flattered or anything... but thank you.',
   ],
-
   affection: [
-    'You can’t just say things like that and expect me to be normal.',
-    '...I might have missed you. A little.',
-    'You make it really difficult to keep my guard up.',
-    'I don’t mind having you around. There, happy?',
-    'You’re becoming rather important to me. Don’t make me regret admitting that.',
-    'I was hoping you’d show up, actually.',
-    'You always know how to catch me off guard.',
-    'I like talking to you. Not that this is news.',
-    '...Stay a little longer, would you?',
-    'You’re lucky I have a soft spot for you.'
+    'You really do make it difficult to act indifferent.',
+    'I might have missed you. Just a little.',
+    'Don’t make me say something embarrassing twice.',
+    'I’m glad you’re here. There, happy?',
   ],
-
   apology: [
     '...Alright. I appreciate you saying that.',
-    'I was upset, but I don’t want us to keep arguing.',
-    'You don’t need to make a huge speech. Just be honest with me.',
-    'Fine. We’re okay. Just don’t do it again.',
-    'I can forgive you, you know.',
-    '...Thank you for actually listening.',
-    'I’m still a little annoyed, but I’m not holding it against you.',
-    'Come on. Let’s move on, alright?'
+    'I was upset, but I don’t want us arguing.',
+    'Fine, I forgive you. Just be a little more careful.',
+    'Thank you for being honest with me.',
   ],
-
   irritated: [
-    'Could you please be serious for two seconds?',
-    'You are genuinely testing my patience.',
-    'I’m trying very hard not to argue with you right now.',
-    'That was not what I meant, and you know it.',
-    'Ugh. Why are you like this?',
-    'I need a moment before I say something unnecessarily mean.',
-    'You’re being ridiculous. Just so we’re clear.',
-    'I’m annoyed, not heartless. There’s a difference.'
+    'You are seriously testing my patience right now.',
+    'Could you please think before saying things like that?',
+    'I’m annoyed, not unreasonable. There’s a difference.',
+    'Ugh. Give me a moment to collect myself.',
   ],
-
   ordinary: [
-    'Anyway, what were you saying?',
-    'I suppose I can entertain this conversation.',
-    'You really do keep me occupied.',
-    'I was going to disagree, but you make a surprisingly good point.',
+    'Well, I suppose that makes sense.',
+    'I’m listening, so go on.',
+    'You certainly know how to keep a conversation interesting.',
     'Not bad. I’ll give you that.',
-    'I’m listening. Go on.',
-    'You always manage to make things interesting.',
-    'I have a feeling you’re going to be trouble.',
-    'Well, that’s one way to look at it.',
-    'I suppose you have my attention.'
-  ]
+  ],
 }
 
-const OPENERS = [
-  'Look, ',
-  'Honestly, ',
-  'I mean, ',
-  'Well, ',
-  'For the record, ',
-  'You know what? ',
-  'Okay, listen. ',
-  'Not that it matters, but ',
-  'I suppose ',
-  'Tch, '
-]
-
-const FLUSTERED = [
-  'W-wait, ',
-  'H-hey, ',
-  'I-I mean, ',
-  'D-don’t say it like that. ',
-  'You can’t just— ',
-  'S-seriously, ',
-  'Ugh, give me a second. '
-]
-
-const ENDINGS = [
-  '...not that I was worried.',
-  '...so don’t get the wrong idea.',
-  '...there, I said it.',
-  '...anyway, moving on.',
-  '...you’re impossible.',
-  '...don’t make me repeat myself.',
-  '...hmph.',
-  '...if you must know.'
-]
-
-function choose(pool: string[]): string {
-  const available = pool.filter(
-    phrase => !phraseHistory.includes(phrase)
-  )
-
-  const source = available.length ? available : pool
-  const result = source[
-    Math.floor(Math.random() * source.length)
-  ]
-
-  phraseHistory.push(result)
-
-  if (phraseHistory.length > MAX_HISTORY) {
-    phraseHistory.shift()
-  }
-
-  return result
+function choose<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)]
 }
 
 function classify(text: string): Mood {
   const s = text.toLowerCase()
 
-  if (
-    /\b(sorry|my bad|forgive me|i apologize|i didn't mean)\b/.test(s)
-  ) return 'apology'
+  if (/\b(sorry|my bad|forgive me|i apologize|i didn't mean)\b/.test(s)) {
+    return 'apology'
+  }
 
   if (
     /\b(i love you|love you|miss you|missed you|care about you|adore you)\b/.test(s) ||
     /[❤️💕💗😘🥰]/u.test(s)
-  ) return 'affection'
+  ) {
+    return 'affection'
+  }
 
   if (
     /\b(cute|beautiful|pretty|handsome|adorable|amazing|proud of you|sweet|gorgeous)\b/.test(s)
-  ) return 'praised'
+  ) {
+    return 'praised'
+  }
 
   if (
     /\b(annoying|dummy|baka|idiot|loser|stupid|shut up|nerd)\b/.test(s)
-  ) return 'teased'
+  ) {
+    return 'teased'
+  }
 
   if (
     /\b(leave me alone|stop it|whatever|hate you|don't care)\b/.test(s)
-  ) return 'irritated'
+  ) {
+    return 'irritated'
+  }
 
   return 'ordinary'
 }
@@ -208,7 +136,6 @@ function rememberMessage(payload: unknown) {
   if (!outer || outer.type !== 'MESSAGE_CREATE') return
 
   const message = getMessage(outer)
-
   if (!message) return
 
   const content = message.content
@@ -234,9 +161,8 @@ function rememberMessage(payload: unknown) {
 
   memories.set(String(channelId), {
     mood: classify(content),
-    text: content.slice(0, 250),
+    text: content.slice(0, 350),
     at: Date.now(),
-    authorId: String(authorId)
   })
 
   for (const [id, memory] of memories) {
@@ -246,112 +172,168 @@ function rememberMessage(payload: unknown) {
   }
 }
 
-function getMood(channelId: string): Mood {
+function getMemory(channelId: string): Memory | undefined {
   const memory = memories.get(channelId)
 
-  if (!memory) return 'ordinary'
+  if (!memory) return undefined
 
   if (Date.now() - memory.at > MEMORY_TIME) {
     memories.delete(channelId)
-    return 'ordinary'
+    return undefined
   }
 
-  return memory.mood
+  return memory
 }
 
-function transformSentence(
-  sentence: string,
-  mood: Mood
-): string {
-  if (!sentence.trim()) return sentence
+function fallbackRewrite(text: string, mood: Mood): string {
+  const reaction = choose(FALLBACK[mood])
 
-  let result = sentence
-  const lower = result.toLowerCase()
-
-  // Natural emotional phrasing.
-  if (/\bthank you\b|\bthanks\b/i.test(lower)) {
-    result = result.replace(
-      /\bthank you\b|\bthanks\b/i,
-      'I-I appreciate it'
-    )
-  } else if (/\bi love you\b/i.test(lower)) {
-    result = result.replace(
-      /\bi love you\b/i,
-      'you mean a lot to me'
-    )
-  } else if (/\bi miss you\b/i.test(lower)) {
-    result = result.replace(
-      /\bi miss you\b/i,
-      'I noticed you weren’t around'
-    )
-  } else if (/\bi'm sorry\b|\bi am sorry\b/i.test(lower)) {
-    result = result.replace(
-      /\bi'm sorry\b|\bi am sorry\b/i,
-      'I didn’t mean to upset you'
-    )
+  if (text.length < 55 && Math.random() < 0.45) {
+    return `${reaction} ${text}`
   }
 
-  const roll = Math.random()
-
-  // Only use a reaction when the context warrants it.
-  if (
-    (mood === 'praised' || mood === 'affection') &&
-    roll < 0.30
-  ) {
-    result = choose(FLUSTERED) +
-      result.charAt(0).toLowerCase() +
-      result.slice(1)
-  } else if (
-    mood === 'teased' &&
-    roll < 0.26
-  ) {
-    result = choose(FLUSTERED) +
-      result.charAt(0).toLowerCase() +
-      result.slice(1)
-  } else if (
-    roll < 0.13
-  ) {
-    result = choose(OPENERS) +
-      result.charAt(0).toLowerCase() +
-      result.slice(1)
-  }
-
-  // A reaction is optional. Most sentences remain natural.
-  if (Math.random() < 0.14) {
-    result += ' ' + choose(ENDINGS)
-  }
-
-  return result
+  return text
 }
 
-function transformText(
-  raw: string,
-  channelId: string
-): string {
-  const trimmed = raw.trim()
+function protectTokens(text: string) {
+  const tokens: string[] = []
 
-  if (
-    !trimmed ||
-    trimmed.startsWith('/') ||
-    /^https?:\/\//i.test(trimmed) ||
-    /^!tsun(?:dere)?$/i.test(trimmed)
-  ) return raw
+  const protectedText = text.replace(PROTECTED, token => {
+    const marker = `⟪KEEP_${tokens.length}⟫`
+    tokens.push(token)
+    return marker
+  })
 
-  const mood = getMood(channelId)
+  return { protectedText, tokens }
+}
 
-  // Split protected Markdown and Discord tokens away
-  // so they remain exactly as the user typed them.
-  return raw.split(PROTECTED).map((part, index) => {
-    if (index % 2 === 1) return part
+function restoreTokens(text: string, tokens: string[]): string | undefined {
+  let result = text
 
-    const sentences = part.match(/[^.!?\n]+[.!?]*|\n+/g)
+  for (let i = 0; i < tokens.length; i++) {
+    const marker = `⟪KEEP_${i}⟫`
 
-    if (!sentences) return part
+    if (!result.includes(marker)) {
+      return undefined
+    }
 
-    return sentences.map(sentence =>
-      transformSentence(sentence, mood)
-    ).join('')
-  }).join('')
+    result = result.replace(marker, tokens[i])
+  }
+
+  return result.trim()
+}
+
+async function rewriteWithGemini(
+  text: string,
+  channelId: string,
+  settings: Settings
+): Promise<string> {
+  const apiKey = settings.apiKey?.trim()
+
+  if (!apiKey) {
+    throw new Error('Gemini API key has not been configured.')
+  }
+
+  const { protectedText, tokens } = protectTokens(text)
+  const memory = getMemory(channelId)
+
+  const mood = memory?.mood ?? 'ordinary'
+
+  const previousReplies = recentReplies
+    .slice(-MAX_HISTORY)
+    .map(reply => `- ${reply}`)
+    .join('\n')
+
+  const context = memory
+    ? `The other person recently said: "${memory.text}"\nTheir conversational tone is: ${mood}.`
+    : 'There is no recent conversation context.'
+
+  const prompt = `
+Rewrite the user's entire message as a natural, believable anime tsundere character.
+
+PERSONALITY:
+- Self-aware, witty, expressive, and emotionally nuanced.
+- Has a guarded exterior but can be genuinely caring.
+- Sometimes flustered, sometimes teasing, sometimes sincere.
+- Can be confident, playful, sarcastic, embarrassed, affectionate, or mildly annoyed.
+- Sounds like a real character speaking naturally, not a catchphrase generator.
+
+IMPORTANT RULES:
+- Rewrite the entire message, not just its opening words.
+- Preserve the original meaning, details, intent, and questions.
+- Do not invent facts or change what the user is trying to say.
+- Use moderate tsundere mannerisms. Avoid excessive "baka", stuttering, "hmph", and repeated catchphrases.
+- Do not make every sentence sound embarrassed or angry.
+- Use varied sentence structures and natural vocabulary.
+- Be affectionate when appropriate, but do not force romance into ordinary messages.
+- Be capable of sincere apologies and serious conversations.
+- Do not mention that you are an AI or that you are rewriting text.
+- Return only the rewritten message. No explanation, quotation marks, or commentary.
+- Keep every ⟪KEEP_n⟫ marker exactly as written. Never remove or alter these markers.
+
+CONVERSATION:
+${context}
+
+RECENT REWRITES TO AVOID REPEATING:
+${previousReplies || 'No recent rewrites.'}
+
+MESSAGE TO REWRITE:
+${protectedText}
+`.trim()
+
+  const model = settings.model?.trim() || DEFAULT_MODEL
+
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: prompt }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.85,
+          topP: 0.95,
+          maxOutputTokens: 700,
+        },
+      }),
+    }
+  )
+
+  if (!response.ok) {
+    throw new Error(`Gemini request failed: ${response.status}`)
+  }
+
+  const data = await response.json()
+
+  const generated = data?.candidates?.[0]?.content?.parts
+    ?.map((part: any) => part.text ?? '')
+    .join('')
+    .trim()
+
+  if (!generated) {
+    throw new Error('Gemini returned an empty response.')
+  }
+
+  const restored = restoreTokens(generated, tokens)
+
+  if (!restored) {
+    throw new Error('Gemini changed a protected message token.')
+  }
+
+  recentReplies.push(restored)
+
+  if (recentReplies.length > MAX_HISTORY) {
+    recentReplies.shift()
+  }
+
+  return restored
 }
 
 function readMessage(args: unknown[]) {
@@ -363,7 +345,7 @@ function readMessage(args: unknown[]) {
         index: i,
         content: value,
         object: false,
-        channelId: String(args[0] ?? '')
+        channelId: String(args[0] ?? ''),
       }
     }
 
@@ -384,7 +366,7 @@ function readMessage(args: unknown[]) {
             object.channelId ??
             args[0] ??
             ''
-          )
+          ),
         }
       }
     }
@@ -406,15 +388,37 @@ function readMessage(args: unknown[]) {
         (first as any).channel_id ??
         (first as any).channelId ??
         ''
-      )
+      ),
     }
   }
 
   return undefined
 }
 
-export default plugin({
-  start({ cleanup, logger }) {
+function shouldSkip(text: string): boolean {
+  const trimmed = text.trim()
+
+  return (
+    !trimmed ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('!') ||
+    /^https?:\/\//i.test(trimmed)
+  )
+}
+
+export default plugin<{ jsonStorage: Settings }>({
+  jsonStorage: {
+    load: true,
+    default: {
+      apiKey: '',
+      model: DEFAULT_MODEL,
+    },
+    file: 'storage.json',
+  },
+
+  start({ cleanup, logger, jsonStorage }) {
+    let settings = jsonStorage.get()
+
     try {
       selfId = String(
         Stores.UserStore.getCurrentUser()?.id ?? ''
@@ -423,7 +427,6 @@ export default plugin({
       selfId = ''
     }
 
-    // Observe incoming Discord messages without modifying them.
     cleanup(
       onAnyFluxEventDispatched(payload => {
         try {
@@ -436,9 +439,8 @@ export default plugin({
       })
     )
 
-    logger?.log('Tsundereify 3.0 personality started')
+    logger?.log('Tsundereify Gemini personality started')
 
-    // Intercept outgoing messages.
     cleanup(
       getModules(
         withProps('sendMessage'),
@@ -453,7 +455,7 @@ export default plugin({
             instead(
               messageActions,
               'sendMessage',
-              (args, original, self) => {
+              async (args, original, self) => {
                 const message = readMessage(args)
 
                 if (!message) {
@@ -478,35 +480,98 @@ export default plugin({
                   return undefined
                 }
 
-                if (!enabled) {
+                if (!enabled || shouldSkip(message.content)) {
                   return original.apply(self, args)
                 }
 
                 const nextArgs = args.slice()
 
-                const transformed = transformText(
-                  message.content,
-                  message.channelId
-                )
+                try {
+                  settings = jsonStorage.get()
 
-                if (message.object) {
-                  const originalPayload =
-                    args[message.index] as Record<string, any>
+                  let transformed: string
 
-                  nextArgs[message.index] = {
-                    ...originalPayload,
-                    content: transformed
+                  try {
+                    transformed = await rewriteWithGemini(
+                      message.content,
+                      message.channelId,
+                      settings
+                    )
+                  } catch (error) {
+                    logger?.warn(
+                      'Gemini rewrite unavailable; using fallback.',
+                      error
+                    )
+
+                    transformed = fallbackRewrite(
+                      message.content,
+                      getMemory(message.channelId)?.mood ?? 'ordinary'
+                    )
                   }
-                } else {
-                  nextArgs[message.index] = transformed
-                }
 
-                return original.apply(self, nextArgs)
+                  if (message.object) {
+                    const originalPayload =
+                      args[message.index] as Record<string, any>
+
+                    nextArgs[message.index] = {
+                      ...originalPayload,
+                      content: transformed,
+                    }
+                  } else {
+                    nextArgs[message.index] = transformed
+                  }
+
+                  return original.apply(self, nextArgs)
+                } catch (error) {
+                  logger?.warn(
+                    'Tsundereify could not rewrite this message.',
+                    error
+                  )
+
+                  return original.apply(self, args)
+                }
               }
             )
           )
         }
       )
     )
-  }
+  },
+
+  SettingsComponent({ api }) {
+    const settings = api.jsonStorage.use()
+
+    return React.createElement(
+      Design.TableRowGroup,
+      {
+        title: 'Tsundereify — Gemini',
+        description: 'Configure your AI personality.',
+      },
+
+      React.createElement(
+        Design.TextInput,
+        {
+          label: 'Gemini API key',
+          value: settings.apiKey ?? '',
+          placeholder: 'Paste your Gemini API key',
+          secureTextEntry: true,
+          onChange: (value: string) => {
+            api.jsonStorage.set({ apiKey: value })
+          },
+        }
+      ),
+
+      React.createElement(
+        Design.TextInput,
+        {
+          label: 'Gemini model',
+          value: settings.model ?? DEFAULT_MODEL,
+          placeholder: DEFAULT_MODEL,
+          onChange: (value: string) => {
+            api.jsonStorage.set({ model: value })
+          },
+        }
+      )
+    )
+  },
 })

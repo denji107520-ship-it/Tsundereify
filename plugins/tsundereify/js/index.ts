@@ -31,7 +31,6 @@ type Memory = {
 const DEFAULT_MODEL = 'gemini-2.5-flash'
 const MEMORY_TIME = 5 * 60 * 1000
 const MAX_HISTORY = 8
-
 const SUB_COMMAND = 1
 
 let enabled = true
@@ -239,7 +238,6 @@ async function rewriteWithGemini(
 
   const { protectedText, tokens } = protectTokens(text)
   const memory = getMemory(channelId)
-
   const mood = memory?.mood ?? 'ordinary'
 
   const previousReplies = recentReplies
@@ -409,15 +407,12 @@ function shouldSkip(text: string): boolean {
   )
 }
 
-function createTsunCommand(logger: any) {
+function createTsunCommand(logger: any): any {
   return {
     name: 'tsun',
     displayName: 'tsun',
     description: 'Control Tsundereify',
     displayDescription: 'Control Tsundereify',
-    applicationId: '-1',
-    inputType: 1,
-    type: 1,
     shouldHide: () => false,
 
     options: [
@@ -427,7 +422,6 @@ function createTsunCommand(logger: any) {
         displayName: 'toggle',
         displayDescription: 'Turn Tsundereify on or off',
         type: SUB_COMMAND,
-        required: false,
       },
       {
         name: 'status',
@@ -435,12 +429,16 @@ function createTsunCommand(logger: any) {
         displayName: 'status',
         displayDescription: 'Check whether Tsundereify is enabled',
         type: SUB_COMMAND,
-        required: false,
       },
     ],
 
     execute: (args: any[]) => {
-      const selected = args?.[0]?.name ?? 'toggle'
+      const first = args?.[0]
+      const selected =
+        first?.name ??
+        first?.value ??
+        first?.option?.name ??
+        'toggle'
 
       if (selected === 'status') {
         return {
@@ -461,6 +459,85 @@ function createTsunCommand(logger: any) {
   }
 }
 
+function registerTsunCommand(
+  api: any,
+  logger: any,
+  cleanup: (callback: () => void) => void
+) {
+  let stopped = false
+  let attempts = 0
+  let verifyAttempts = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let unregister: (() => void) | undefined
+
+  const command = createTsunCommand(logger)
+
+  const stop = () => {
+    stopped = true
+    if (timer) clearTimeout(timer)
+    unregister?.()
+  }
+
+  cleanup(stop)
+
+  const verifyRegistration = () => {
+    if (stopped) return
+
+    if (command.id) {
+      logger?.log(
+        'Tsundereify /tsun command registered successfully.'
+      )
+      return
+    }
+
+    verifyAttempts += 1
+
+    if (verifyAttempts >= 40) {
+      logger?.warn(
+        'Coco Command Lib was found, but Discord did not provide its command module. Check that Discord has finished loading.'
+      )
+      return
+    }
+
+    timer = setTimeout(verifyRegistration, 250)
+  }
+
+  const attemptRegistration = () => {
+    if (stopped) return
+
+    const registerCommand =
+      api.commands?.commands?.registerCommand
+
+    if (typeof registerCommand !== 'function') {
+      attempts += 1
+
+      if (attempts >= 40) {
+        logger?.warn(
+          'Coco Command Lib API was not available after 10 seconds. Make sure Coco’s Command Lib is enabled, then restart Discord.'
+        )
+        return
+      }
+
+      timer = setTimeout(attemptRegistration, 250)
+      return
+    }
+
+    try {
+      const result = registerCommand(command)
+
+      if (typeof result === 'function') {
+        unregister = result
+      }
+
+      verifyRegistration()
+    } catch (error) {
+      logger?.warn('Tsundereify could not register /tsun.', error)
+    }
+  }
+
+  attemptRegistration()
+}
+
 export default plugin<{ jsonStorage: Settings }>({
   jsonStorage: {
     load: true,
@@ -475,21 +552,7 @@ export default plugin<{ jsonStorage: Settings }>({
     const { cleanup, logger, jsonStorage } = api
     let settings = jsonStorage.get()
 
-    const registerCommand =
-      api.commands?.commands?.registerCommand
-
-    if (typeof registerCommand === 'function') {
-      const unregister = registerCommand(
-        createTsunCommand(logger)
-      )
-
-      cleanup(unregister)
-      logger?.log('Tsundereify slash command registered')
-    } else {
-      logger?.warn(
-        'Coco Command Lib API was not found. Check that Coco’s Command Lib is enabled.'
-      )
-    }
+    registerTsunCommand(api, logger, cleanup)
 
     try {
       selfId = String(

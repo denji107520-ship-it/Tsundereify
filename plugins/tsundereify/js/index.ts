@@ -525,90 +525,62 @@ function createTsunCommand(logger: any): any {
   }
 }
 
+function createTsunCommand(logger: any): any {
+  return {
+    name: 'tsun',
+    description: 'Control Tsundereify',
+    shouldHide: () => false,
+    options: [
+      {
+        name: 'toggle',
+        description: 'Turn Tsundereify on or off',
+        type: SUB_COMMAND,
+      },
+      {
+        name: 'status',
+        description: 'Check whether Tsundereify is enabled',
+        type: SUB_COMMAND,
+      },
+    ],
+    execute: (args: any[]) => {
+      const selected = args?.[0]?.name ?? 'toggle'
+
+      if (selected === 'status') {
+        return {
+          content: `Tsundereify is currently ${enabled ? 'enabled 💗' : 'disabled'}.`,
+        }
+      }
+
+      enabled = !enabled
+      logger?.log('Tsundereify ' + (enabled ? 'enabled' : 'disabled'))
+
+      return {
+        content: `Tsundereify has been ${enabled ? 'enabled 💗' : 'disabled'}.`,
+      }
+    },
+  }
+}
+
 function registerTsunCommand(
   api: any,
   logger: any,
   cleanup: (callback: () => void) => void
 ) {
-  let stopped = false
-  let attempts = 0
-  let verifyAttempts = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const registerCommand = api?.commands?.commands?.registerCommand
 
-  const tryRegister = () => {
-    if (stopped || attempts++ > 20) return
-
-    try {
-      const commandModule = getModules(m => {
-        return Boolean(
-          m &&
-          typeof m === 'object' &&
-          (
-            typeof m.registerCommand === 'function' ||
-            typeof m.addCommand === 'function' ||
-            typeof m.register === 'function'
-          )
-        )
-      })?.[0]
-
-      if (!commandModule) {
-        timer = setTimeout(tryRegister, 1500)
-        return
-      }
-
-      const command = createTsunCommand(logger)
-
-      if (typeof commandModule.registerCommand === 'function') {
-        commandModule.registerCommand(command)
-      } else if (typeof commandModule.addCommand === 'function') {
-        commandModule.addCommand(command)
-      } else {
-        commandModule.register(command)
-      }
-
-      logger?.log('Registered /tsun command')
-    } catch (error) {
-      logger?.error('Could not register /tsun command', error)
-      timer = setTimeout(tryRegister, 2000)
-    }
+  if (typeof registerCommand !== 'function') {
+    logger?.error("Coco's Command Lib registration API is unavailable.")
+    return
   }
 
-  tryRegister()
-
-  cleanup(() => {
-    stopped = true
-    if (timer) clearTimeout(timer)
-  })
-    }
-export default plugin<{ jsonStorage: Settings }>({
-  jsonStorage: {
-    load: true,
-    default: {
-      apiKey: '',
-      model: DEFAULT_MODEL,
-    },
-    file: 'storage.json',
-  },
-
-  start(api: any) {
-    const { cleanup, logger, jsonStorage } = api
-
-    logger?.log('Tsundereify starting...')
-
-    const currentUser = Stores.UserStore?.getCurrentUser?.()
-    selfId = String(currentUser?.id ?? '')
-
-    registerTsunCommand(api, logger, cleanup)
-
-    cleanup(
-      onAnyFluxEventDispatched((event: unknown) => {
-        try {
-          rememberMessage(event)
-        } catch (error) {
-          logger?.error('Tsundereify memory listener failed', error)
-        }
-      })
-    )
+  try {
+    const unregister = registerCommand(createTsunCommand(logger))
+    cleanup(unregister)
+    logger?.log('Registered /tsun command successfully')
+  } catch (error) {
+    logger?.error('Could not register /tsun command', error)
+  }
+}
 
     getModules(
       withProps('sendMessage'),

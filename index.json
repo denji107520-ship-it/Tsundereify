@@ -235,7 +235,7 @@
       "description": "Expressive, context-aware tsundere message transformer with native slash commands.",
       "author": "Custom",
       "channels": {
-        "latest": "3.1.4"
+        "latest": "3.1.5"
       },
       "versions": {
         "2.1.0": {
@@ -326,6 +326,22 @@
           "url": "https://denji107520-ship-it.github.io/Tsundereify/pool/dev.custom.tsundereify-better@3.1.4.zip",
           "sha256": "9828ed7f12135413cb8bf21360ab00a6d491c150145f50ddbf9ebcbae04b597f",
           "size": 4898,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            },
+            "dev.cocobo1.command-lib": {
+              "version": ">=2 <3"
+            }
+          }
+        },
+        "3.1.5": {
+          "url": "https://denji107520-ship-it.github.io/Tsundereify/pool/dev.custom.tsundereify-better@3.1.5.zip",
+          "sha256": "c37db6e238e268ef17460b5846fb1db7728fd9507074b8b60a29cea45038fc52",
+          "size": 4889,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"

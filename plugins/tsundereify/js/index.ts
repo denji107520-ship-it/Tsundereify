@@ -567,7 +567,6 @@ export default plugin<{ jsonStorage: Settings }>({
 
   start(api: any) {
     const { cleanup, logger, jsonStorage } = api
-    let settings = jsonStorage.get()
 
     registerTsunCommand(api, logger, cleanup)
 
@@ -621,7 +620,9 @@ export default plugin<{ jsonStorage: Settings }>({
                 const nextArgs = args.slice()
 
                 try {
-                  settings = jsonStorage.get()
+                  // IMPORTANT: jsonStorage.get() is asynchronous.
+                  // Always await it before reading the saved API key.
+                  const settings = await jsonStorage.get()
 
                   logger?.log(
                     `Tsundereify: attempting Gemini rewrite (key present: ${Boolean(settings?.apiKey?.trim())}; model: ${settings?.model?.trim() || DEFAULT_MODEL}).`
@@ -696,9 +697,8 @@ export default plugin<{ jsonStorage: Settings }>({
           value: settings?.apiKey ?? '',
           placeholder: 'Paste your Gemini API key',
           secureTextEntry: true,
-          onChangeText: (value: string) => {
-            api.jsonStorage.set({
-              ...api.jsonStorage.get(),
+          onChange: (value: string) => {
+            void api.jsonStorage.set({
               apiKey: value,
             })
           },
@@ -710,9 +710,8 @@ export default plugin<{ jsonStorage: Settings }>({
         {
           value: settings?.model ?? DEFAULT_MODEL,
           placeholder: DEFAULT_MODEL,
-          onChangeText: (value: string) => {
-            api.jsonStorage.set({
-              ...api.jsonStorage.get(),
+          onChange: (value: string) => {
+            void api.jsonStorage.set({
               model: value,
             })
           },

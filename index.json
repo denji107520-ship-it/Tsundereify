@@ -235,7 +235,7 @@
       "description": "Expressive, context-aware tsundere message transformer with anti-repeat memory and instant chat toggle.",
       "author": "Custom",
       "channels": {
-        "latest": "3.0.0"
+        "latest": "3.1.0"
       },
       "versions": {
         "2.1.0": {
@@ -255,6 +255,19 @@
           "url": "https://denji107520-ship-it.github.io/Tsundereify/pool/dev.custom.tsundereify-better@3.0.0.zip",
           "sha256": "4684cd5576af6aa86d74d659124a236500ce446664adf312edcf7a7b9e0c1123",
           "size": 2536,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": "*"
+            }
+          }
+        },
+        "3.1.0": {
+          "url": "https://denji107520-ship-it.github.io/Tsundereify/pool/dev.custom.tsundereify-better@3.1.0.zip",
+          "sha256": "42fd9a429837f43f3836c7c6e14e1797ae3d351197f14c19e722ce6ddc96a1f3",
+          "size": 4245,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"

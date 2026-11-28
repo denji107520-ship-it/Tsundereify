@@ -538,24 +538,20 @@ export default plugin<{ jsonStorage: Settings }>({
     )
   },
 
-  SettingsComponent({ api }) {
+    SettingsComponent({ api }) {
     const settings = api.jsonStorage.use()
 
     return React.createElement(
       Design.TableRowGroup,
-      {
-        title: 'Tsundereify — Gemini',
-        description: 'Configure your AI personality.',
-      },
+      { title: 'Tsundereify — Gemini' },
 
       React.createElement(
         Design.TextInput,
         {
-          label: 'Gemini API key',
-          value: settings.apiKey ?? '',
+          value: settings?.apiKey ?? '',
           placeholder: 'Paste your Gemini API key',
           secureTextEntry: true,
-          onChange: (value: string) => {
+          onChangeText: (value: string) => {
             api.jsonStorage.set({ apiKey: value })
           },
         }
@@ -564,10 +560,9 @@ export default plugin<{ jsonStorage: Settings }>({
       React.createElement(
         Design.TextInput,
         {
-          label: 'Gemini model',
-          value: settings.model ?? DEFAULT_MODEL,
+          value: settings?.model ?? DEFAULT_MODEL,
           placeholder: DEFAULT_MODEL,
-          onChange: (value: string) => {
+          onChangeText: (value: string) => {
             api.jsonStorage.set({ model: value })
           },
         }
